@@ -1,0 +1,36 @@
+# Homer benchmark: n8n's install, monorepo build and core unit tests, the same
+# steps on both sides. github-bench uses GitHub's hosted runner with the Actions
+# cache for the pnpm store and Turborepo; homer-bench uses the Homer pool, where
+# both caches live on the runner's disk.
+name: Homer Bench
+on:
+  push:
+    branches: ["homer-bench", "github-bench"]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Install, build and test
+    runs-on: ${{ github.ref_name == 'github-bench' && 'ubuntu-latest' || 'ubuntu-homer' }}
+    env:
+      NODE_OPTIONS: '--max-old-space-size=7168'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: ${{ github.ref_name == 'github-bench' && 'pnpm' || '' }}
+      - name: Restore Turborepo cache from the Actions cache
+        if: ${{ github.ref_name == 'github-bench' }}
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ github.sha }}
+          restore-keys: turbo-
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Unit tests (n8n-workflow)
+        run: pnpm --filter n8n-workflow test
